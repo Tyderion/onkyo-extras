@@ -1,0 +1,14 @@
+{
+  "domain": "onkyo_extras",
+  "name": "Onkyo Extras",
+  "after_dependencies": ["onkyo"],
+  "codeowners": ["@Tyderion"],
+  "config_flow": true,
+  "documentation": "https://github.com/Tyderion/onkyo-extras",
+  "integration_type": "device",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/Tyderion/onkyo-extras/issues",
+  "loggers": ["aioonkyo"],
+  "requirements": ["aioonkyo>=0.4.0"],
+  "version": "0.1.0"
+}

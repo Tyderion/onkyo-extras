@@ -1,0 +1,38 @@
+[project]
+name = "onkyo-extras"
+version = "0.1.0"
+description = "Extra Onkyo receiver settings for Home Assistant, next to the core onkyo integration"
+requires-python = ">=3.14.2"
+license = "GPL-3.0-only"
+dependencies = []
+
+[dependency-groups]
+dev = [
+  "aioonkyo==0.4.0",
+  "pytest-homeassistant-custom-component==0.13.375",
+  "ruff",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "PL", "PT", "ASYNC"]
+ignore = ["PLR2004", "PLR0913"]
+
+[tool.ruff.lint.isort]
+force-sort-within-sections = true
+known-first-party = ["custom_components"]
+combine-as-imports = true
+
+[tool.ruff.lint.per-file-ignores]
+# pytest injects fixtures as positional arguments
+"tests/**" = ["PLR0917"]

@@ -1,0 +1,77 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "Pick a receiver the Onkyo integration already set up, or enter its address.",
+        "data": {
+          "onkyo_entry": "Receiver"
+        }
+      },
+      "manual": {
+        "data": {
+          "host": "Host"
+        },
+        "data_description": {
+          "host": "IP address or hostname of the receiver."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "The receiver did not answer."
+    },
+    "abort": {
+      "already_configured": "This receiver is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "description": "Audio Selector values the select entity offers. Untick the ones your receiver does not have.",
+        "data": {
+          "audio_selectors": "Audio Selector values"
+        }
+      }
+    },
+    "error": {
+      "empty_selection": "Pick at least one value."
+    }
+  },
+  "selector": {
+    "onkyo_entry": {
+      "options": {
+        "manual": "Enter an address"
+      }
+    },
+    "audio_selectors": {
+      "options": {
+        "auto": "Auto",
+        "multichannel": "Multi-channel",
+        "analog": "Analog",
+        "ilink": "i.LINK",
+        "hdmi": "HDMI",
+        "coax_optical": "Coaxial / optical",
+        "balance": "Balanced",
+        "arc": "ARC",
+        "none": "None"
+      }
+    }
+  },
+  "entity": {
+    "select": {
+      "audio_selector": {
+        "name": "Audio selector",
+        "state": {
+          "auto": "Auto",
+          "multichannel": "Multi-channel",
+          "analog": "Analog",
+          "ilink": "i.LINK",
+          "hdmi": "HDMI",
+          "coax_optical": "Coaxial / optical",
+          "balance": "Balanced",
+          "arc": "ARC",
+          "none": "None"
+        }
+      }
+    }
+  }
+}
