@@ -54,6 +54,8 @@ uv run pytest
 uv run ruff check .
 ```
 
+To release, bump `version` in `custom_components/onkyo_extras/manifest.json`, then publish a GitHub release tagged `v<version>`. A release whose tag doesn't match goes back to draft.
+
 ## License
 
 GPL-3.0, like aioonkyo.
