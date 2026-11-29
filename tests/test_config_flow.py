@@ -7,6 +7,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.onkyo_extras.audio_selector import ALL_OPTIONS
 from custom_components.onkyo_extras.const import DOMAIN, OPTION_AUDIO_SELECTORS
 
 from .conftest import ENTITY_ID, HOST, IDENTIFIER, MODEL, FakeReceiver, setup
@@ -27,10 +28,30 @@ async def test_pick_onkyo_entry(
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"onkyo_entry": onkyo_entry.entry_id}
     )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "audio_selectors"
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {OPTION_AUDIO_SELECTORS: []}
+    )
+    assert result["errors"] == {OPTION_AUDIO_SELECTORS: "empty_selection"}
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {OPTION_AUDIO_SELECTORS: ["analog", "hdmi", "coax_optical"]}
+    )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == MODEL
     assert result["data"] == {CONF_HOST: HOST}
+    assert result["options"] == {
+        OPTION_AUDIO_SELECTORS: ["analog", "hdmi", "coax_optical"]
+    }
     assert result["result"].unique_id == IDENTIFIER
+    await hass.async_block_till_done()
+    assert hass.states.get(ENTITY_ID).attributes[ATTR_OPTIONS] == [
+        "analog",
+        "hdmi",
+        "coax_optical",
+    ]
 
 
 async def test_manual_without_onkyo_entry(
@@ -50,6 +71,10 @@ async def test_manual_without_onkyo_entry(
 
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_HOST: HOST}
+    )
+    assert result["step_id"] == "audio_selectors"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {OPTION_AUDIO_SELECTORS: ALL_OPTIONS}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["result"].unique_id == IDENTIFIER

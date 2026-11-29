@@ -27,10 +27,29 @@ CONF_ONKYO_ENTRY = "onkyo_entry"
 MANUAL = "manual"
 
 
+def _audio_selectors_schema(current: list[str]) -> probatio.Schema:
+    """Value list shared by setup and options, with current values ticked."""
+    return probatio.Schema(
+        {
+            probatio.Required(OPTION_AUDIO_SELECTORS, default=current): SelectSelector(
+                SelectSelectorConfig(
+                    options=ALL_OPTIONS,
+                    multiple=True,
+                    mode=SelectSelectorMode.LIST,
+                    translation_key=OPTION_AUDIO_SELECTORS,
+                )
+            )
+        }
+    )
+
+
 class OnkyoExtrasConfigFlow(ConfigFlow, domain=DOMAIN):
     """Set up Onkyo Extras for a receiver."""
 
     VERSION = 1
+
+    _host: str
+    _title: str
 
     @override
     async def async_step_user(
@@ -59,10 +78,8 @@ class OnkyoExtrasConfigFlow(ConfigFlow, domain=DOMAIN):
             if onkyo_entry is None:
                 # Set up by another flow or removed since the form was shown.
                 return await self.async_step_user()
-            if (
-                result := await self._async_create(onkyo_entry.data[CONF_HOST])
-            ) is not None:
-                return result
+            if await self._async_identify(onkyo_entry.data[CONF_HOST]):
+                return await self.async_step_audio_selectors()
             errors["base"] = "cannot_connect"
 
         options = [
@@ -92,8 +109,8 @@ class OnkyoExtrasConfigFlow(ConfigFlow, domain=DOMAIN):
         """Enter the receiver's host."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            if (result := await self._async_create(user_input[CONF_HOST])) is not None:
-                return result
+            if await self._async_identify(user_input[CONF_HOST]):
+                return await self.async_step_audio_selectors()
             errors["base"] = "cannot_connect"
         return self.async_show_form(
             step_id="manual",
@@ -101,8 +118,25 @@ class OnkyoExtrasConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
-    async def _async_create(self, host: str) -> ConfigFlowResult | None:
-        """Create the entry for the receiver at host; None if it does not answer.
+    async def async_step_audio_selectors(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Choose which Audio Selector values the receiver has."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if user_input[OPTION_AUDIO_SELECTORS]:
+                return self.async_create_entry(
+                    title=self._title, data={CONF_HOST: self._host}, options=user_input
+                )
+            errors[OPTION_AUDIO_SELECTORS] = "empty_selection"
+        return self.async_show_form(
+            step_id="audio_selectors",
+            data_schema=_audio_selectors_schema(ALL_OPTIONS),
+            errors=errors,
+        )
+
+    async def _async_identify(self, host: str) -> bool:
+        """Interview the receiver at host; False if it does not answer.
 
         Aborts when the receiver already has an entry, found by its
         identifier, which is the same unique ID the core integration uses.
@@ -110,10 +144,12 @@ class OnkyoExtrasConfigFlow(ConfigFlow, domain=DOMAIN):
         try:
             info = await async_interview(host)
         except TimeoutError, OSError:
-            return None
+            return False
         await self.async_set_unique_id(info.identifier)
         self._abort_if_unique_id_configured(updates={CONF_HOST: host})
-        return self.async_create_entry(title=info.model_name, data={CONF_HOST: host})
+        self._host = host
+        self._title = info.model_name
+        return True
 
     @staticmethod
     @callback
@@ -139,20 +175,6 @@ class OnkyoExtrasOptionsFlow(OptionsFlowWithReload):
         current = self.config_entry.options.get(OPTION_AUDIO_SELECTORS, ALL_OPTIONS)
         return self.async_show_form(
             step_id="init",
-            data_schema=self.add_suggested_values_to_schema(
-                probatio.Schema(
-                    {
-                        probatio.Required(OPTION_AUDIO_SELECTORS): SelectSelector(
-                            SelectSelectorConfig(
-                                options=ALL_OPTIONS,
-                                multiple=True,
-                                mode=SelectSelectorMode.LIST,
-                                translation_key=OPTION_AUDIO_SELECTORS,
-                            )
-                        )
-                    }
-                ),
-                {OPTION_AUDIO_SELECTORS: current},
-            ),
+            data_schema=_audio_selectors_schema(current),
             errors=errors,
         )

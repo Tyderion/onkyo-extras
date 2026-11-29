@@ -8,7 +8,7 @@ So far it adds one entity, **Audio selector**: which audio signal the receiver u
 
 1. In HACS, add `https://github.com/Tyderion/onkyo-extras` as a custom repository of type *Integration*, then install **Onkyo Extras**.
 2. Restart Home Assistant.
-3. *Settings → Devices & services → Add integration → Onkyo Extras*. Pick the receiver the Onkyo integration already set up, or enter its address.
+3. *Settings → Devices & services → Add integration → Onkyo Extras*. Pick the receiver the Onkyo integration already set up, or enter its address, then untick the Audio Selector values your receiver does not have.
 
 Requires Home Assistant 2026.10 or newer.
 
@@ -28,7 +28,7 @@ Options: `auto`, `multichannel`, `analog`, `ilink`, `hdmi`, `coax_optical`, `bal
 
 The receiver stores Audio Select **per input**. The entity always shows the value of the input that is active right now, and setting it changes only that input. To set it per input from an automation, react to the media player's `source` changing.
 
-Not every receiver has every value. *Configure* on the integration lets you untick the ones yours lacks.
+Not every receiver has every value. Setup asks which ones yours has, and *Configure* on the integration changes that later.
 
 ## How it works
 

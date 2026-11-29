@@ -14,10 +14,17 @@
         "data_description": {
           "host": "IP address or hostname of the receiver."
         }
+      },
+      "audio_selectors": {
+        "description": "Audio Selector values the select entity offers. Untick the ones your receiver does not have; you can change this later under Configure.",
+        "data": {
+          "audio_selectors": "Audio Selector values"
+        }
       }
     },
     "error": {
-      "cannot_connect": "The receiver did not answer."
+      "cannot_connect": "The receiver did not answer.",
+      "empty_selection": "Pick at least one value."
     },
     "abort": {
       "already_configured": "This receiver is already set up."

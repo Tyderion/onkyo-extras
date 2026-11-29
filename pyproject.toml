@@ -1,6 +1,6 @@
 [project]
 name = "onkyo-extras"
-version = "0.1.0"
+version = "0.2.0"
 description = "Extra Onkyo receiver settings for Home Assistant, next to the core onkyo integration"
 requires-python = ">=3.14.2"
 license = "GPL-3.0-only"
