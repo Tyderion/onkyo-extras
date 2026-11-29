@@ -8,7 +8,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 from .const import DOMAIN, INTERVIEW_TIMEOUT, ONKYO_DOMAIN
 from .coordinator import AudioSelectorCoordinator
@@ -55,11 +55,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: OnkyoExtrasConfigEntry) 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     # Entities are on the onkyo device now if it exists, so this integration's
-    # own device is empty and can go without taking any entity with it.
+    # own device can go. Removing a device deletes the entities still on it,
+    # so it is kept if any are (a platform that failed to set up, say).
     if async_onkyo_device(hass, info.identifier) is not None:
         dev_reg = dr.async_get(hass)
-        if own := dev_reg.async_get_device_by_identifier(
+        own = dev_reg.async_get_device_by_identifier(
             (DOMAIN, info.identifier), entry.entry_id
+        )
+        if own is not None and not er.async_entries_for_device(
+            er.async_get(hass), own.id, include_disabled_entities=True
         ):
             dev_reg.async_remove_device(own.id)
 

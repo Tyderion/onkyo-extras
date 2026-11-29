@@ -51,7 +51,10 @@ class OnkyoExtrasConfigFlow(ConfigFlow, domain=DOMAIN):
             choice = user_input[CONF_ONKYO_ENTRY]
             if choice == MANUAL:
                 return await self.async_step_manual()
-            onkyo_entry = next(e for e in receivers if e.entry_id == choice)
+            onkyo_entry = next((e for e in receivers if e.entry_id == choice), None)
+            if onkyo_entry is None:
+                # Set up by another flow or removed since the form was shown.
+                return await self.async_step_user()
             if (
                 result := await self._async_create(onkyo_entry.data[CONF_HOST])
             ) is not None:

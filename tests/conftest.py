@@ -46,6 +46,11 @@ class FakeReceiver:
         self.messages: asyncio.Queue[Status | Exception | None] = asyncio.Queue()
         self.written: list[Instruction] = []
         self.connects = 0
+        # Writes raise this when set, as aioonkyo does on a dropped connection.
+        self.write_error: Exception | None = None
+        # Cleared, connect() waits, so the disconnected state can be observed.
+        self.connect_allowed = asyncio.Event()
+        self.connect_allowed.set()
 
     async def read(self) -> Status | None:
         """Next message."""
@@ -55,7 +60,9 @@ class FakeReceiver:
         return message
 
     async def write(self, message: Instruction) -> None:
-        """Record a write."""
+        """Record a write, or fail like aioonkyo."""
+        if self.write_error is not None:
+            raise self.write_error
         self.written.append(message)
 
     async def receive(
@@ -83,6 +90,7 @@ def receiver() -> Generator[FakeReceiver]:
 
     @asynccontextmanager
     async def connect(info: ReceiverInfo, **_: object) -> AsyncGenerator[FakeReceiver]:
+        await fake.connect_allowed.wait()
         fake.connects += 1
         yield fake
 

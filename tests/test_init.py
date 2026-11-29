@@ -106,3 +106,33 @@ async def test_moves_to_onkyo_device_once_it_exists(
     assert after.device_id == onkyo_device.id
     assert not dr.async_entries_for_config_entry(device_registry, config_entry.entry_id)
     assert hass.states.get(ENTITY_ID) is not None
+
+
+async def test_own_device_kept_while_an_entity_is_on_it(
+    hass: HomeAssistant,
+    receiver: FakeReceiver,
+    config_entry: MockConfigEntry,
+    onkyo_entry: MockConfigEntry,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+) -> None:
+    """The own device is not removed while an entity still sits on it.
+
+    Removing it would delete that entity's registry entry.
+    """
+    onkyo_entry.add_to_hass(hass)
+    config_entry.add_to_hass(hass)
+    own = device_registry.async_get_or_create(
+        config_entry_id=config_entry.entry_id, identifiers={(DOMAIN, IDENTIFIER)}
+    )
+    stranded = entity_registry.async_get_or_create(
+        "select", DOMAIN, "stranded", config_entry=config_entry, device_id=own.id
+    )
+    device_registry.async_get_or_create(
+        config_entry_id=onkyo_entry.entry_id, identifiers={("onkyo", IDENTIFIER)}
+    )
+
+    await setup(hass, config_entry)
+
+    assert device_registry.async_get(own.id) is not None
+    assert entity_registry.async_get(stranded.entity_id) is not None

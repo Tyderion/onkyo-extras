@@ -112,3 +112,20 @@ async def test_options_flow(
     assert config_entry.options == {OPTION_AUDIO_SELECTORS: ["analog", "hdmi"]}
     state = hass.states.get("select.tx_nr7100_audio_selector")
     assert state.attributes["options"] == ["analog", "hdmi"]
+
+
+async def test_choice_gone_before_submit(
+    hass: HomeAssistant, receiver: FakeReceiver, onkyo_entry: MockConfigEntry
+) -> None:
+    """A receiver removed after the form was shown sends the flow back, no crash."""
+    onkyo_entry.add_to_hass(hass)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    await hass.config_entries.async_remove(onkyo_entry.entry_id)
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"onkyo_entry": onkyo_entry.entry_id}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "manual"
