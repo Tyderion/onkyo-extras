@@ -2,9 +2,10 @@
 
 import asyncio
 from datetime import timedelta
+from types import SimpleNamespace
 from unittest.mock import patch
 
-from aioonkyo import Code, InputSourceParam, Kind, Zone, instruction, status
+from aioonkyo import InputSourceParam, instruction, status
 from aioonkyo.protocol import OnkyoConnectionError
 from homeassistant.components.select import (
     ATTR_OPTION,
@@ -22,12 +23,11 @@ from pytest_homeassistant_custom_component.common import (
     async_fire_time_changed,
 )
 
-from custom_components.onkyo_extras.audio_selector import AudioSelector
+from custom_components.onkyo_extras.audio_selector import QUERY, AudioSelector
 from custom_components.onkyo_extras.const import OPTION_AUDIO_SELECTORS
 
-from .conftest import ENTITY_ID, FakeReceiver, input_source, power_on, setup
+from .conftest import ENTITY_ID, FakeReceiver, input_source, power, setup
 
-QUERY = instruction.Raw(b"SLA", b"QSTN")
 ALL_OPTIONS = [
     "auto",
     "multichannel",
@@ -124,7 +124,7 @@ async def test_requery_after_power_on(
     await setup(hass, config_entry)
     receiver.written.clear()
 
-    await receiver.receive(hass, power_on())
+    await receiver.receive(hass, power(status.Power.Param.ON))
     assert receiver.written == []
 
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=5))
@@ -174,18 +174,30 @@ async def test_reconnects(
     assert hass.states.get(ENTITY_ID).state == "analog"
 
 
-async def test_unavailable_while_disconnected(
+async def test_unknown_in_standby(
     hass: HomeAssistant, receiver: FakeReceiver, config_entry: MockConfigEntry
 ) -> None:
-    """While no connection is up the entity is unavailable and nothing is written."""
+    """Standby drops the last input's value instead of keeping it."""
     await setup(hass, config_entry)
-    coordinator = config_entry.runtime_data
-    coordinator.connected = False
-    coordinator._receiver = None
-    coordinator.async_update_listeners()
-    receiver.written.clear()
+    await receiver.receive(hass, sla(b"02"))
 
+    await receiver.receive(hass, power(status.Power.Param.STANDBY))
+
+    assert hass.states.get(ENTITY_ID).state == STATE_UNKNOWN
+
+
+async def test_unavailable_until_reconnected(
+    hass: HomeAssistant, receiver: FakeReceiver, config_entry: MockConfigEntry
+) -> None:
+    """Between a drop and the reconnect the entity is unavailable and writes nothing."""
+    await setup(hass, config_entry)
+    await receiver.receive(hass, sla(b"02"))
+    receiver.connect_allowed.clear()
+
+    await receiver.receive(hass, None)
     assert hass.states.get(ENTITY_ID).state == STATE_UNAVAILABLE
+
+    receiver.written.clear()
     await hass.services.async_call(
         SELECT_DOMAIN,
         SERVICE_SELECT_OPTION,
@@ -194,38 +206,7 @@ async def test_unavailable_while_disconnected(
     )
     assert receiver.written == []
     with pytest.raises(ConnectionError):
-        await coordinator.async_select(AudioSelector.HDMI)
-
-
-def standby() -> status.Power:
-    """Main zone standby status."""
-    return status.Power(
-        Code.from_kind_zone(Kind.POWER, Zone.MAIN), None, status.Power.Param.STANDBY
-    )
-
-
-async def test_unknown_in_standby(
-    hass: HomeAssistant, receiver: FakeReceiver, config_entry: MockConfigEntry
-) -> None:
-    """Standby drops the last input's value instead of keeping it."""
-    await setup(hass, config_entry)
-    await receiver.receive(hass, sla(b"02"))
-
-    await receiver.receive(hass, standby())
-
-    assert hass.states.get(ENTITY_ID).state == STATE_UNKNOWN
-
-
-async def test_unavailable_until_reconnected(
-    hass: HomeAssistant, receiver: FakeReceiver, config_entry: MockConfigEntry
-) -> None:
-    """Between a drop and the reconnect the entity is unavailable."""
-    await setup(hass, config_entry)
-    await receiver.receive(hass, sla(b"02"))
-    receiver.connect_allowed.clear()
-
-    await receiver.receive(hass, None)
-    assert hass.states.get(ENTITY_ID).state == STATE_UNAVAILABLE
+        await config_entry.runtime_data.async_select(AudioSelector.HDMI)
 
     receiver.connect_allowed.set()
     await receiver.receive(hass, sla(b"02"))
@@ -264,7 +245,7 @@ async def test_delayed_query_failure_is_quiet(
 ) -> None:
     """A power-on query that cannot be written leaves no stray task error."""
     await setup(hass, config_entry)
-    await receiver.receive(hass, power_on())
+    await receiver.receive(hass, power(status.Power.Param.ON))
     receiver.write_error = OnkyoConnectionError("gone")
 
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=5))
@@ -274,20 +255,33 @@ async def test_delayed_query_failure_is_quiet(
     assert "never retrieved" not in caplog.text
 
 
-async def test_silent_connection_is_probed_then_dropped(
+async def test_quiet_connection_is_probed_and_kept(
     hass: HomeAssistant, receiver: FakeReceiver, config_entry: MockConfigEntry
 ) -> None:
-    """A connection with no traffic gets a query; no answer means reconnect."""
-    with (
-        patch("custom_components.onkyo_extras.coordinator.IDLE_TIMEOUT", 0.01),
-        patch("custom_components.onkyo_extras.coordinator.REPLY_TIMEOUT", 0.01),
-    ):
+    """A quiet line gets queries, but no reply is no reason to drop it."""
+    with patch("custom_components.onkyo_extras.coordinator.IDLE_TIMEOUT", 0.01):
         await setup(hass, config_entry)
         receiver.written.clear()
-        await asyncio.sleep(0.1)
+        await asyncio.sleep(0.05)
 
-    assert QUERY in receiver.written
+    assert receiver.written.count(QUERY) >= 2
+    assert receiver.connects == 1
+    assert hass.states.get(ENTITY_ID).state != STATE_UNAVAILABLE
+
+
+async def test_failed_probe_reconnects(
+    hass: HomeAssistant, receiver: FakeReceiver, config_entry: MockConfigEntry
+) -> None:
+    """A probe the kernel cannot deliver ends the connection, which reconnects."""
+    with patch("custom_components.onkyo_extras.coordinator.IDLE_TIMEOUT", 0.01):
+        await setup(hass, config_entry)
+        receiver.write_error = OnkyoConnectionError("timed out")
+        await asyncio.sleep(0.05)
+        receiver.write_error = None
+        await asyncio.sleep(0.05)
+
     assert receiver.connects >= 2
+    assert hass.states.get(ENTITY_ID).state != STATE_UNAVAILABLE
 
 
 async def test_answered_probe_keeps_connection(
@@ -300,4 +294,16 @@ async def test_answered_probe_keeps_connection(
         await receiver.receive(hass, sla(b"04"))
 
     assert receiver.connects == 1
+    assert hass.states.get(ENTITY_ID).state == "hdmi"
+
+
+async def test_typed_sla_status_is_read(
+    hass: HomeAssistant, receiver: FakeReceiver, config_entry: MockConfigEntry
+) -> None:
+    """A later aioonkyo that types SLA still updates the state."""
+    await setup(hass, config_entry)
+    typed = SimpleNamespace(code=SimpleNamespace(raw=b"SLA"), parameter=b"04")
+
+    await receiver.receive(hass, typed)
+
     assert hass.states.get(ENTITY_ID).state == "hdmi"

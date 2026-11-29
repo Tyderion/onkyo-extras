@@ -54,18 +54,29 @@ async def async_setup_entry(hass: HomeAssistant, entry: OnkyoExtrasConfigEntry) 
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
-    # Entities are on the onkyo device now if it exists, so this integration's
-    # own device can go. Removing a device deletes the entities still on it,
-    # so it is kept if any are (a platform that failed to set up, say).
-    if async_onkyo_device(hass, info.identifier) is not None:
-        dev_reg = dr.async_get(hass)
-        own = dev_reg.async_get_device_by_identifier(
-            (DOMAIN, info.identifier), entry.entry_id
-        )
-        if own is not None and not er.async_entries_for_device(
-            er.async_get(hass), own.id, include_disabled_entities=True
-        ):
-            dev_reg.async_remove_device(own.id)
+    # Once the entity sits on core's onkyo device, the own device is empty and
+    # goes. Removing a device deletes the entities still on it, so it stays
+    # while any are.
+    dev_reg = dr.async_get(hass)
+    ent_reg = er.async_get(hass)
+    own = dev_reg.async_get_device_by_identifier(
+        (DOMAIN, info.identifier), entry.entry_id
+    )
+    if own is not None and not er.async_entries_for_device(
+        ent_reg, own.id, include_disabled_entities=True
+    ):
+        # An entity disabled with the own device would stay disabled by a
+        # device that no longer exists; keep it disabled, as the user's choice.
+        # One whose new device is disabled stays owned by that device.
+        for entity in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
+            device = dev_reg.async_get(entity.device_id) if entity.device_id else None
+            if entity.disabled_by is er.RegistryEntryDisabler.DEVICE and not (
+                device is not None and device.disabled
+            ):
+                ent_reg.async_update_entity(
+                    entity.entity_id, disabled_by=er.RegistryEntryDisabler.USER
+                )
+        dev_reg.async_remove_device(own.id)
 
     coordinator.async_start()
     return True

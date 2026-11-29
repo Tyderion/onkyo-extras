@@ -20,7 +20,7 @@ from homeassistant.helpers.selector import (
 import probatio
 
 from . import async_interview
-from .audio_selector import AudioSelector
+from .audio_selector import ALL_OPTIONS
 from .const import DOMAIN, ONKYO_DOMAIN, OPTION_AUDIO_SELECTORS
 
 CONF_ONKYO_ENTRY = "onkyo_entry"
@@ -40,8 +40,12 @@ class OnkyoExtrasConfigFlow(ConfigFlow, domain=DOMAIN):
         configured = self._async_current_ids(include_ignore=False)
         receivers = [
             entry
-            for entry in self.hass.config_entries.async_entries(ONKYO_DOMAIN)
-            if entry.unique_id is not None and entry.unique_id not in configured
+            for entry in self.hass.config_entries.async_entries(
+                ONKYO_DOMAIN, include_ignore=False
+            )
+            if entry.unique_id is not None
+            and entry.unique_id not in configured
+            and CONF_HOST in entry.data
         ]
         if not receivers:
             return await self.async_step_manual()
@@ -132,8 +136,7 @@ class OnkyoExtrasOptionsFlow(OptionsFlowWithReload):
                 return self.async_create_entry(data=user_input)
             errors[OPTION_AUDIO_SELECTORS] = "empty_selection"
 
-        all_options = [value.option for value in AudioSelector]
-        current = self.config_entry.options.get(OPTION_AUDIO_SELECTORS, all_options)
+        current = self.config_entry.options.get(OPTION_AUDIO_SELECTORS, ALL_OPTIONS)
         return self.async_show_form(
             step_id="init",
             data_schema=self.add_suggested_values_to_schema(
@@ -141,7 +144,7 @@ class OnkyoExtrasOptionsFlow(OptionsFlowWithReload):
                     {
                         probatio.Required(OPTION_AUDIO_SELECTORS): SelectSelector(
                             SelectSelectorConfig(
-                                options=all_options,
+                                options=ALL_OPTIONS,
                                 multiple=True,
                                 mode=SelectSelectorMode.LIST,
                                 translation_key=OPTION_AUDIO_SELECTORS,

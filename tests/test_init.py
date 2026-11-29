@@ -136,3 +136,70 @@ async def test_own_device_kept_while_an_entity_is_on_it(
 
     assert device_registry.async_get(own.id) is not None
     assert entity_registry.async_get(stranded.entity_id) is not None
+
+
+async def test_device_disabled_entity_stays_disabled_after_move(
+    hass: HomeAssistant,
+    receiver: FakeReceiver,
+    config_entry: MockConfigEntry,
+    onkyo_entry: MockConfigEntry,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+) -> None:
+    """Disabling the own device disables the entity; that survives the move.
+
+    The own device is gone afterwards, so the entity is disabled by the user
+    instead of by a device nobody can re-enable.
+    """
+    onkyo_entry.add_to_hass(hass)
+    await setup(hass, config_entry)
+    own = device_registry.async_get_device_by_identifier(
+        (DOMAIN, IDENTIFIER), config_entry.entry_id
+    )
+    device_registry.async_update_device(own.id, disabled_by=dr.DeviceEntryDisabler.USER)
+    await hass.async_block_till_done()
+    assert entity_registry.async_get(ENTITY_ID).disabled_by is (
+        er.RegistryEntryDisabler.DEVICE
+    )
+
+    onkyo_device = device_registry.async_get_or_create(
+        config_entry_id=onkyo_entry.entry_id, identifiers={("onkyo", IDENTIFIER)}
+    )
+    assert await hass.config_entries.async_reload(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    entity = entity_registry.async_get(ENTITY_ID)
+    assert entity.device_id == onkyo_device.id
+    assert entity.disabled_by is er.RegistryEntryDisabler.USER
+    assert device_registry.async_get(own.id) is None
+
+
+async def test_entity_on_disabled_onkyo_device_follows_it(
+    hass: HomeAssistant,
+    receiver: FakeReceiver,
+    config_entry: MockConfigEntry,
+    onkyo_entry: MockConfigEntry,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+) -> None:
+    """Moving onto a disabled onkyo device leaves the entity owned by it.
+
+    Re-enabling that device then re-enables the entity, like core's own.
+    """
+    onkyo_entry.add_to_hass(hass)
+    await setup(hass, config_entry)
+    onkyo_device = device_registry.async_get_or_create(
+        config_entry_id=onkyo_entry.entry_id,
+        identifiers={("onkyo", IDENTIFIER)},
+        disabled_by=dr.DeviceEntryDisabler.USER,
+    )
+    assert await hass.config_entries.async_reload(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    entity = entity_registry.async_get(ENTITY_ID)
+    assert entity.device_id == onkyo_device.id
+    assert entity.disabled_by is er.RegistryEntryDisabler.DEVICE
+
+    device_registry.async_update_device(onkyo_device.id, disabled_by=None)
+    await hass.async_block_till_done()
+    assert entity_registry.async_get(ENTITY_ID).disabled_by is None

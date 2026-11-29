@@ -1,6 +1,7 @@
 """Tests for the config and options flows."""
 
-from homeassistant.config_entries import SOURCE_USER
+from homeassistant.components.select import ATTR_OPTIONS
+from homeassistant.config_entries import SOURCE_IGNORE, SOURCE_USER
 from homeassistant.const import CONF_HOST
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
@@ -8,7 +9,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.onkyo_extras.const import DOMAIN, OPTION_AUDIO_SELECTORS
 
-from .conftest import HOST, IDENTIFIER, MODEL, FakeReceiver, setup
+from .conftest import ENTITY_ID, HOST, IDENTIFIER, MODEL, FakeReceiver, setup
 
 
 async def test_pick_onkyo_entry(
@@ -110,8 +111,8 @@ async def test_options_flow(
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     assert config_entry.options == {OPTION_AUDIO_SELECTORS: ["analog", "hdmi"]}
-    state = hass.states.get("select.tx_nr7100_audio_selector")
-    assert state.attributes["options"] == ["analog", "hdmi"]
+    state = hass.states.get(ENTITY_ID)
+    assert state.attributes[ATTR_OPTIONS] == ["analog", "hdmi"]
 
 
 async def test_choice_gone_before_submit(
@@ -128,4 +129,18 @@ async def test_choice_gone_before_submit(
         result["flow_id"], {"onkyo_entry": onkyo_entry.entry_id}
     )
     assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "manual"
+
+
+async def test_ignored_onkyo_entry_not_offered(
+    hass: HomeAssistant, receiver: FakeReceiver
+) -> None:
+    """An onkyo discovery the user ignored has no host and is not offered."""
+    MockConfigEntry(
+        domain="onkyo", unique_id=IDENTIFIER, data={}, source=SOURCE_IGNORE
+    ).add_to_hass(hass)
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
     assert result["step_id"] == "manual"

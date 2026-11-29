@@ -10,7 +10,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import async_onkyo_device
-from .audio_selector import AudioSelector
+from .audio_selector import ALL_OPTIONS, AudioSelector
 from .const import DOMAIN, OPTION_AUDIO_SELECTORS
 from .coordinator import AudioSelectorCoordinator
 
@@ -24,16 +24,12 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the Audio Selector entity."""
-    enabled = entry.options.get(OPTION_AUDIO_SELECTORS)
+    enabled = entry.options.get(OPTION_AUDIO_SELECTORS, ALL_OPTIONS)
     async_add_entities(
         [
             AudioSelectorSelect(
                 entry.runtime_data,
-                enabled=(
-                    list(AudioSelector)
-                    if enabled is None
-                    else [AudioSelector.from_option(option) for option in enabled]
-                ),
+                enabled=enabled,
             )
         ]
     )
@@ -46,7 +42,7 @@ class AudioSelectorSelect(CoordinatorEntity[AudioSelectorCoordinator], SelectEnt
     _attr_translation_key = "audio_selector"
 
     def __init__(
-        self, coordinator: AudioSelectorCoordinator, enabled: list[AudioSelector]
+        self, coordinator: AudioSelectorCoordinator, enabled: list[str]
     ) -> None:
         """Initialize the entity."""
         super().__init__(coordinator)
@@ -82,7 +78,7 @@ class AudioSelectorSelect(CoordinatorEntity[AudioSelectorCoordinator], SelectEnt
         return [
             value.option
             for value in AudioSelector
-            if value in self._enabled or value is current
+            if value.option in self._enabled or value is current
         ]
 
     @property

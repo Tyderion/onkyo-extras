@@ -8,10 +8,9 @@ typed wrapper below on top.
 from enum import StrEnum
 from typing import Final
 
-from aioonkyo import instruction
+from aioonkyo import Status, instruction, status
 
 CODE: Final = b"SLA"
-_QUERY: Final = b"QSTN"
 
 
 class AudioSelector(StrEnum):
@@ -46,11 +45,23 @@ class AudioSelector(StrEnum):
             return None
 
 
+def reply_parameter(message: Status) -> bytes | None:
+    """Parameter of an Audio Selector reply, None for any other message.
+
+    Matched by code rather than by message type, so a later aioonkyo that
+    models SLA (a typed status, or NotAvailable for N/A) is still read.
+    """
+    code = message.raw_code if isinstance(message, status.Raw) else message.code.raw
+    return message.parameter if code == CODE else None
+
+
 def command(value: AudioSelector) -> instruction.Raw:
     """Instruction that sets the Audio Selector of the current input."""
     return instruction.Raw(CODE, value.value.encode("ascii"))
 
 
-def query() -> instruction.Raw:
-    """Instruction that asks for the Audio Selector of the current input."""
-    return instruction.Raw(CODE, _QUERY)
+# Asks for the Audio Selector of the current input.
+QUERY: Final = instruction.Raw(CODE, b"QSTN")
+
+# Option keys of every value, also the default when no options are saved.
+ALL_OPTIONS: Final = [value.option for value in AudioSelector]

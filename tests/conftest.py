@@ -20,11 +20,9 @@ INFO = ReceiverInfo(host=HOST, ip=HOST, model_name=MODEL, identifier=IDENTIFIER)
 ENTITY_ID = "select.tx_nr7100_audio_selector"
 
 
-def power_on() -> status.Power:
-    """Main zone power-on status."""
-    return status.Power(
-        Code.from_kind_zone(Kind.POWER, Zone.MAIN), None, status.Power.Param.ON
-    )
+def power(param: status.Power.Param) -> status.Power:
+    """Main zone power status."""
+    return status.Power(Code.from_kind_zone(Kind.POWER, Zone.MAIN), None, param)
 
 
 def input_source(param: status.InputSource.Param) -> status.InputSource:
